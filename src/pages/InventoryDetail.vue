@@ -3,6 +3,14 @@ import { ref, computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { supabase } from "../lib/supabase";
 import { hitungNilaiSekarang } from "../lib/penyusutan";
+import { sudahLogin, bolehKelola } from "../lib/role";
+import {
+  statusMaintenance,
+  teksInterval,
+  formatTanggal as formatTanggalJadwal,
+} from "../lib/maintenance";
+import RiwayatMaintenance from "../components/RiwayatMaintenance.vue";
+import FormCatatMaintenance from "../components/FormCatatMaintenance.vue";
 
 import {
   Calendar,
@@ -14,6 +22,8 @@ import {
   MapPin,
   User,
   TrendingDown,
+  Wrench,
+  CircleCheck,
 } from "lucide-vue-next";
 
 const route = useRoute();
@@ -42,6 +52,51 @@ const loadData = async () => {
 
   barang.value = data;
   loading.value = false;
+};
+
+// ======================
+// Maintenance
+// ======================
+// Bagian ini hanya tampil untuk yang sudah login. Halaman ini juga
+// terbuka untuk umum (hasil scan QR), sedangkan riwayat memuat biaya.
+const catatTerbuka = ref(false);
+const versiRiwayat = ref(0);
+const pesanMaintenance = ref("");
+
+const jatuhTempo = computed(() =>
+  statusMaintenance(barang.value?.maintenance_berikutnya)
+);
+
+const kelasJatuhTempo = computed(() => {
+  if (jatuhTempo.value?.jenis === "telat")
+    return "bg-red-50 text-red-700 ring-red-200";
+  if (jatuhTempo.value?.jenis === "segera")
+    return "bg-amber-50 text-amber-700 ring-amber-200";
+  return "bg-emerald-50 text-emerald-700 ring-emerald-200";
+});
+
+const bolehCatat = computed(
+  () => bolehKelola.value && barang.value?.status !== "Terjual"
+);
+
+const setelahDicatat = async ({ jadwalBerikutnya }) => {
+  catatTerbuka.value = false;
+  versiRiwayat.value++;
+
+  pesanMaintenance.value = jadwalBerikutnya
+    ? `Tercatat. Jadwal berikutnya ${formatTanggalJadwal(jadwalBerikutnya)}.`
+    : "Tercatat.";
+
+  // Ambil tanggal terbaru dari database (tanpa memuat ulang halaman)
+  const { data } = await supabase
+    .from("inventory")
+    .select("maintenance_interval_bulan, maintenance_berikutnya")
+    .eq("id", barang.value.id)
+    .single();
+
+  if (data) {
+    barang.value = { ...barang.value, ...data };
+  }
 };
 
 // ======================
@@ -529,6 +584,83 @@ onMounted(() => {
 
           </div>
 
+          <!-- Maintenance (hanya untuk yang sudah login) -->
+          <div
+            v-if="sudahLogin"
+            class="bg-gray-50 rounded-xl p-4"
+          >
+
+            <div class="flex items-center gap-3 mb-3">
+              <Wrench class="text-green-700" />
+
+              <p class="text-sm text-gray-500 font-medium">
+                Maintenance
+              </p>
+            </div>
+
+            <!-- Jadwal -->
+            <div
+              v-if="barang.maintenance_interval_bulan"
+              class="bg-white rounded-xl border border-slate-200 px-4 py-3 mb-3"
+            >
+              <p class="text-xs text-gray-500">
+                Jadwal berikutnya · {{ teksInterval(barang.maintenance_interval_bulan).toLowerCase() }}
+              </p>
+
+              <div class="flex flex-wrap items-center gap-2 mt-1">
+                <p class="font-semibold text-slate-800">
+                  {{ formatTanggalJadwal(barang.maintenance_berikutnya) }}
+                </p>
+
+                <span
+                  v-if="jatuhTempo"
+                  class="inline-flex px-2.5 py-0.5 rounded-full ring-1 text-xs font-semibold"
+                  :class="kelasJatuhTempo"
+                >
+                  {{ jatuhTempo.teks }}
+                </span>
+              </div>
+            </div>
+
+            <p
+              v-else
+              class="text-sm text-gray-500 mb-3"
+            >
+              Barang ini tidak punya jadwal maintenance rutin.
+            </p>
+
+            <!-- Tombol catat (tim ops, barang belum terjual) -->
+            <button
+              v-if="bolehCatat"
+              type="button"
+              class="w-full bg-green-700 hover:bg-green-800 text-white py-3 rounded-xl font-semibold transition mb-3"
+              @click="catatTerbuka = true"
+            >
+              Catat Maintenance
+            </button>
+
+            <!-- Pesan sukses -->
+            <p
+              v-if="pesanMaintenance"
+              role="status"
+              class="flex items-center gap-2 text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 mb-3"
+            >
+              <CircleCheck class="w-4 h-4 shrink-0" />
+              {{ pesanMaintenance }}
+            </p>
+
+            <!-- Riwayat -->
+            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+              Riwayat
+            </p>
+
+            <RiwayatMaintenance
+              :inventory-id="barang.id"
+              :versi="versiRiwayat"
+            />
+
+          </div>
+
         </div>
 
       </div>
@@ -537,6 +669,14 @@ onMounted(() => {
       <div class="text-center py-5 text-sm text-gray-400">
         © 2026 Primaland 2
       </div>
+
+      <!-- Jendela Catat Maintenance -->
+      <FormCatatMaintenance
+        v-if="catatTerbuka"
+        :barang="barang"
+        @tutup="catatTerbuka = false"
+        @tersimpan="setelahDicatat"
+      />
 
     </div>
 

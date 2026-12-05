@@ -7,6 +7,13 @@ import { hitungNilaiSekarang } from "../lib/penyusutan";
 import { bolehKelola, isViewer } from "../lib/role";
 import { gabungkanNilai, rapikanTeks } from "../lib/kategori";
 import PilihanDropdown from "../components/PilihanDropdown.vue";
+import { Wrench, TriangleAlert } from "lucide-vue-next";
+import {
+  hariIniWIB,
+  statusMaintenance,
+  ringkasanJadwal,
+  urutkanJadwal,
+} from "../lib/maintenance";
 
 // Dua tulisan dianggap sama walau beda huruf besar/kecil atau spasi
 // ("MARKOM" = "Markom")
@@ -40,6 +47,7 @@ const loadInventory = async () => {
   }
 
   inventory.value = data || [];
+  hariIni.value = hariIniWIB();
 };
 
 // =======================
@@ -60,6 +68,77 @@ const jumlahTerjual = computed(() => {
     (item) => item.status === "Terjual"
   ).length;
 });
+
+// =======================
+// Pengingat Maintenance
+// =======================
+// Tanggal hari ini menurut jam Jakarta (diperbarui tiap data dimuat)
+const hariIni = ref(hariIniWIB());
+
+const ringkasanMaintenance = computed(() =>
+  ringkasanJadwal(activeInventory.value, hariIni.value)
+);
+
+// Angka di tombol Maintenance: yang telat dulu, kalau tidak ada
+// baru yang jatuh tempo 30 hari ke depan
+const lencanaMaintenance = computed(() => {
+  const { telat, segera } = ringkasanMaintenance.value;
+
+  if (telat > 0) return { jumlah: telat, kelas: "bg-red-600" };
+  if (segera > 0) return { jumlah: segera, kelas: "bg-amber-500" };
+
+  return null;
+});
+
+// Barang yang paling lama telat, untuk kalimat di pengingat merah
+const palingTelat = computed(() => {
+  const [pertama] = urutkanJadwal(
+    activeInventory.value.filter((item) => item.maintenance_berikutnya)
+  );
+
+  if (!pertama) return null;
+
+  const status = statusMaintenance(
+    pertama.maintenance_berikutnya,
+    hariIni.value
+  );
+
+  return status?.jenis === "telat"
+    ? { nama: pertama.nama, hari: -status.sisa }
+    : null;
+});
+
+// Tanda kecil di kartu barang
+const tandaMaintenance = (barang) => {
+  const status = statusMaintenance(
+    barang.maintenance_berikutnya,
+    hariIni.value
+  );
+
+  if (!status) return null;
+
+  if (status.jenis === "telat") {
+    return {
+      teks: `Maintenance telat ${-status.sisa} hari`,
+      kelas: "bg-red-50 text-red-700 ring-red-200",
+    };
+  }
+
+  if (status.jenis === "segera") {
+    return {
+      teks:
+        status.sisa === 0
+          ? "Maintenance hari ini"
+          : `Maintenance ${status.teks}`,
+      kelas: "bg-amber-50 text-amber-700 ring-amber-200",
+    };
+  }
+
+  return {
+    teks: `Maintenance ${status.teks}`,
+    kelas: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  };
+};
 
 // =======================
 // Daftar Divisi
@@ -638,6 +717,24 @@ watch(
         class="flex flex-col sm:flex-row gap-3"
       >
 
+        <!-- Maintenance -->
+        <RouterLink
+          to="/maintenance"
+          class="bg-white border border-slate-300 text-slate-700 px-5 py-3 rounded-xl font-semibold shadow-sm hover:shadow-lg hover:bg-slate-50 transition inline-flex items-center justify-center gap-2"
+        >
+          <Wrench class="w-[18px] h-[18px]" />
+
+          Maintenance
+
+          <span
+            v-if="lencanaMaintenance"
+            class="text-white text-xs font-bold min-w-6 h-6 px-1.5 rounded-full flex items-center justify-center"
+            :class="lencanaMaintenance.kelas"
+          >
+            {{ lencanaMaintenance.jumlah }}
+          </span>
+        </RouterLink>
+
         <!-- Barang Terjual -->
         <RouterLink
           to="/sold-inventory"
@@ -720,6 +817,39 @@ watch(
 
       </div>
 
+    </div>
+
+    <!-- ===================== -->
+    <!-- Pengingat Maintenance Telat -->
+    <!-- ===================== -->
+    <div
+      v-if="ringkasanMaintenance.telat > 0"
+      role="status"
+      class="mt-6 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 bg-red-50 border border-red-200 rounded-2xl px-5 py-4"
+    >
+      <div class="flex items-start gap-3 flex-1 min-w-0">
+        <TriangleAlert class="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+
+        <div class="min-w-0">
+          <p class="font-semibold text-red-800">
+            {{ ringkasanMaintenance.telat }} barang sudah lewat jadwal maintenance
+          </p>
+
+          <p
+            v-if="palingTelat"
+            class="text-sm text-red-700 mt-0.5"
+          >
+            {{ palingTelat.nama }} telat paling lama, {{ palingTelat.hari }} hari.
+          </p>
+        </div>
+      </div>
+
+      <RouterLink
+        to="/maintenance"
+        class="shrink-0 text-center bg-white border border-red-300 text-red-700 hover:bg-red-100 px-4 py-2.5 rounded-xl text-sm font-semibold transition"
+      >
+        Lihat Jadwalnya
+      </RouterLink>
     </div>
 
     <!-- ===================== -->
@@ -1089,6 +1219,15 @@ watch(
         >
           {{ barang.kode }}
         </p>
+
+        <!-- Jadwal Maintenance -->
+        <span
+          v-if="tandaMaintenance(barang)"
+          class="inline-flex mt-2 px-2.5 py-0.5 rounded-full ring-1 text-xs font-semibold"
+          :class="tandaMaintenance(barang).kelas"
+        >
+          {{ tandaMaintenance(barang).teks }}
+        </span>
 
         <!-- Info -->
         <div

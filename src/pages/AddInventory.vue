@@ -4,6 +4,7 @@ import { saranMasaManfaat } from "../lib/penyusutan";
 import { RouterLink, useRouter } from "vue-router";
 import { supabase } from "../lib/supabase";
 import PilihanKategori from "../components/PilihanKategori.vue";
+import IsianJadwalMaintenance from "../components/IsianJadwalMaintenance.vue";
 import { ambilDaftarNilai, samakanEjaan } from "../lib/kategori";
 import imageCompression from "browser-image-compression";
 
@@ -27,6 +28,10 @@ const form = ref({
   status: "Aktif",
   kelengkapan: "",
   foto: "",
+
+  // Jadwal maintenance (boleh kosong)
+  maintenanceInterval: null,
+  maintenanceBerikutnya: "",
 });
 
 const masaManfaatDisentuh = ref(false);
@@ -213,6 +218,17 @@ const simpanData = async () => {
     }
   }
 
+  // Validasi jadwal maintenance
+  if (
+    form.value.maintenanceInterval &&
+    !form.value.maintenanceBerikutnya
+  ) {
+    alert(
+      'Isi tanggal Maintenance Berikutnya, atau pilih "Tidak dijadwalkan".'
+    );
+    return;
+  }
+
   loading.value = true;
 
   try {
@@ -306,6 +322,12 @@ const simpanData = async () => {
           status: form.value.status,
           kelengkapan: form.value.kelengkapan,
           foto: fotoURL || null,
+          maintenance_interval_bulan:
+            Number(form.value.maintenanceInterval) || null,
+          maintenance_berikutnya:
+            form.value.maintenanceInterval
+              ? form.value.maintenanceBerikutnya
+              : null,
         },
       ]);
 
@@ -629,6 +651,14 @@ const simpanData = async () => {
           class="kotak-isian mt-2"
         ></textarea>
 
+      </div>
+
+      <!-- Jadwal Maintenance -->
+      <div class="mt-6">
+        <IsianJadwalMaintenance
+          v-model:interval="form.maintenanceInterval"
+          v-model:berikutnya="form.maintenanceBerikutnya"
+        />
       </div>
 
       <!-- Tombol -->

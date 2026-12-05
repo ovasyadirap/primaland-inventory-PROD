@@ -8,6 +8,7 @@ import EditInventory from "../pages/EditInventory.vue";
 import QRCode from "../pages/QRCode.vue";
 import Login from "../pages/Login.vue";
 import SoldInventory from "../pages/SoldInventory.vue";
+import Maintenance from "../pages/Maintenance.vue";
 
 const routes = [
   {
@@ -21,6 +22,15 @@ const routes = [
     path: "/sold-inventory",
     name: "sold-inventory",
     component: SoldInventory,
+    meta: { requiresAuth: true },
+  },
+
+  {
+    path: "/maintenance",
+    name: "maintenance",
+    component: Maintenance,
+    // akun direktur boleh MELIHAT jadwal (tombol Catat disembunyikan
+    // dan dikunci RLS), jadi sengaja tanpa hanyaKelola
     meta: { requiresAuth: true },
   },
 

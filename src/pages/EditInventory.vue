@@ -4,6 +4,7 @@ import { useRoute, useRouter, RouterLink } from "vue-router";
 import { supabase } from "../lib/supabase";
 import { v4 as uuidv4 } from "uuid";
 import PilihanKategori from "../components/PilihanKategori.vue";
+import IsianJadwalMaintenance from "../components/IsianJadwalMaintenance.vue";
 import { ambilDaftarNilai, samakanEjaan } from "../lib/kategori";
 
 const route = useRoute();
@@ -46,6 +47,18 @@ const form = ref({
 
   kelengkapan: "",
   foto: "",
+
+  // Jadwal maintenance (boleh kosong)
+  maintenanceInterval: null,
+  maintenanceBerikutnya: "",
+});
+
+// Jadwal saat form dibuka. Jadwal hanya ikut disimpan kalau diubah,
+// supaya tidak menimpa tanggal yang baru saja dimajukan oleh orang
+// lain yang mencatat maintenance selagi form ini terbuka.
+const jadwalAwal = ref({
+  interval: null,
+  berikutnya: "",
 });
 
 // ======================
@@ -145,6 +158,14 @@ const loadData = async () => {
 
     kelengkapan: data.kelengkapan,
     foto: data.foto,
+
+    maintenanceInterval: data.maintenance_interval_bulan ?? null,
+    maintenanceBerikutnya: data.maintenance_berikutnya ?? "",
+  };
+
+  jadwalAwal.value = {
+    interval: data.maintenance_interval_bulan ?? null,
+    berikutnya: data.maintenance_berikutnya ?? "",
   };
 
   previewFoto.value = data.foto;
@@ -219,6 +240,19 @@ const updateData = async () => {
       alert("Harga jual wajib diisi dan harus lebih dari Rp 0.");
       return;
     }
+  }
+
+  // ======================
+  // Validasi Jadwal Maintenance
+  // ======================
+  if (
+    form.value.maintenanceInterval &&
+    !form.value.maintenanceBerikutnya
+  ) {
+    alert(
+      'Isi tanggal Maintenance Berikutnya, atau pilih "Tidak dijadwalkan".'
+    );
+    return;
   }
 
   // ======================
@@ -333,6 +367,24 @@ const updateData = async () => {
       kodeBersih !== kodeAwal.value;
 
     // ======================
+    // Jadwal Maintenance
+    // ======================
+    const jadwalBaru = {
+      maintenance_interval_bulan:
+        Number(form.value.maintenanceInterval) || null,
+      maintenance_berikutnya:
+        form.value.maintenanceInterval
+          ? form.value.maintenanceBerikutnya
+          : null,
+    };
+
+    const jadwalBerubah =
+      jadwalBaru.maintenance_interval_bulan !==
+        (Number(jadwalAwal.value.interval) || null) ||
+      (jadwalBaru.maintenance_berikutnya ?? "") !==
+        (jadwalAwal.value.berikutnya ?? "");
+
+    // ======================
     // Update Supabase
     // ======================
     const { error } = await supabase
@@ -387,6 +439,9 @@ const updateData = async () => {
 
         foto:
           fotoURL,
+
+        // Hanya dikirim kalau jadwalnya diubah di form ini
+        ...(jadwalBerubah ? jadwalBaru : {}),
       })
 
       // Update berdasarkan ID
@@ -816,6 +871,14 @@ onMounted(async () => {
           class="kotak-isian mt-2"
         ></textarea>
 
+      </div>
+
+      <!-- Jadwal Maintenance -->
+      <div class="mt-6">
+        <IsianJadwalMaintenance
+          v-model:interval="form.maintenanceInterval"
+          v-model:berikutnya="form.maintenanceBerikutnya"
+        />
       </div>
 
       <!-- Tombol -->

@@ -43,3 +43,7 @@ export const isViewer = computed(() => role.value === "viewer");
 export const bolehKelola = computed(
   () => role.value !== null && role.value !== "viewer"
 );
+
+// true  = sudah login (tim ops maupun direktur)
+// Dipakai halaman hasil scan QR yang juga terbuka untuk umum.
+export const sudahLogin = computed(() => role.value !== null);
