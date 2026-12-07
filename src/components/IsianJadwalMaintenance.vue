@@ -67,23 +67,15 @@ const status = computed(() =>
 );
 
 const warnaStatus = computed(() => {
-  if (status.value?.jenis === "telat") return "text-red-700";
-  if (status.value?.jenis === "segera") return "text-amber-700";
-  return "text-emerald-800";
+  if (status.value?.jenis === "telat") return "bg-[#fdeceb] text-[#b42318]";
+  if (status.value?.jenis === "segera") return "bg-[#e8effd] text-[#1d4fb5]";
+  return "bg-[#e5f3eb] text-[#1d6a43]";
 });
 </script>
 
 <template>
-  <div class="border border-emerald-200 bg-emerald-50/60 rounded-2xl px-5 py-5">
-
-    <h3 class="text-base font-bold text-emerald-900">
-      Jadwal Maintenance
-    </h3>
-
-    <p class="text-sm text-emerald-700 mt-1 mb-4">
-      Boleh dilewati kalau barang ini tidak perlu maintenance rutin.
-    </p>
-
+  <!-- Judul bagian ada di form (FormInventaris) -->
+  <div>
     <div class="grid sm:grid-cols-2 gap-4">
 
       <div>
@@ -91,7 +83,7 @@ const warnaStatus = computed(() => {
           :for="`${id}-interval`"
           class="label-isian"
         >
-          Diulang Tiap
+          Diulang tiap
         </label>
 
         <select
@@ -120,7 +112,7 @@ const warnaStatus = computed(() => {
           class="label-isian"
           :class="!terjadwal && 'opacity-50'"
         >
-          Maintenance Berikutnya
+          Maintenance berikutnya
         </label>
 
         <input
@@ -128,7 +120,7 @@ const warnaStatus = computed(() => {
           v-model="berikutnya"
           type="date"
           :disabled="!terjadwal"
-          class="kotak-isian mt-2 disabled:bg-slate-100 disabled:text-slate-400"
+          class="kotak-isian mt-2 disabled:bg-[#f1f4f2] disabled:text-[#a4aea8]"
         />
       </div>
 
@@ -137,8 +129,8 @@ const warnaStatus = computed(() => {
     <!-- Keterangan -->
     <div
       v-if="terjadwal"
-      class="text-sm bg-emerald-100/70 rounded-xl px-4 py-3 mt-4 leading-relaxed"
-      :class="warnaStatus"
+      class="text-sm rounded-xl px-4 py-3 mt-4 leading-relaxed"
+      :class="status ? warnaStatus : 'bg-[#fdeceb] text-[#b42318]'"
     >
       <p v-if="status">
         Jatuh tempo <b>{{ formatTanggal(berikutnya) }}</b>
@@ -147,16 +139,15 @@ const warnaStatus = computed(() => {
 
       <p
         v-else
-        class="text-red-700 font-medium"
+        class="font-medium"
       >
         Isi tanggal maintenance berikutnya.
       </p>
 
-      <p class="text-emerald-800 mt-1">
+      <p class="mt-1 text-[#3d4943]">
         Tanggal ini maju sendiri tiap kali maintenance dicatat selesai,
         jadi tidak perlu diubah manual.
       </p>
     </div>
-
   </div>
 </template>

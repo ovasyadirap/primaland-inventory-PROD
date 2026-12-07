@@ -22,3 +22,214 @@
     @apply block text-sm font-semibold text-slate-700;
   }
 }
+/* =======================
+   Gaya Baru (menu samping)
+   =======================
+   Huruf Geist dipakai di halaman yang memakai TataLetakAplikasi.
+   Angka besar memakai Geist Mono supaya rapi sejajar.
+*/
+@layer components {
+  .font-geist {
+    font-family: Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  .font-angka {
+    font-family: "Geist Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+    letter-spacing: -0.03em;
+  }
+
+  /* Muncul naik sedikit saat ditampilkan */
+  /* "backwards": setelah selesai, animasi tidak mengunci posisi kartu,
+     jadi efek terangkat saat disorot tetap bisa jalan */
+  .muncul {
+    animation: muncul-naik 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  /* Kartu terangkat saat disorot, fotonya membesar tipis */
+  .kartu-angkat {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .kartu-angkat .foto-kartu {
+    transition: transform 0.35s ease;
+  }
+
+  /* Kartu ringkasan hijau: ikon besar samar di pojok + kilau lewat */
+  .kartu-ringkas {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.25s ease;
+  }
+  .kartu-ringkas .ikon-latar {
+    position: absolute;
+    right: -18px;
+    bottom: -22px;
+    width: 112px;
+    height: 112px;
+    color: #8be0b5;
+    opacity: 0.1;
+    z-index: -1;
+    pointer-events: none;
+    transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.3s ease;
+  }
+  .kartu-ringkas::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / 0.13) 50%, transparent 65%);
+    transform: translateX(-110%);
+    pointer-events: none;
+  }
+  .kartu-ringkas .ikon-sudut {
+    transition: transform 0.3s ease, color 0.3s ease;
+  }
+
+  /* Efek sorot hanya untuk mouse — di HP sentuhan tidak "nyangkut" */
+  @media (hover: hover) {
+    .kartu-angkat:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 14px 28px rgb(18 61 47 / 0.12);
+    }
+    .kartu-angkat:hover .foto-kartu {
+      transform: scale(1.05);
+    }
+
+    .kartu-ringkas:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 18px 34px rgb(18 61 47 / 0.3);
+    }
+    .kartu-ringkas:hover .ikon-latar {
+      transform: scale(1.15) rotate(-10deg);
+      opacity: 0.18;
+    }
+    .kartu-ringkas:hover::after {
+      transform: translateX(110%);
+      transition: transform 0.8s ease;
+    }
+    .kartu-ringkas:hover .ikon-sudut {
+      transform: scale(1.15);
+      color: #8be0b5;
+    }
+  }
+
+  /* Tombol terasa "ditekan" */
+  .tombol-tekan {
+    transition: transform 0.12s ease, filter 0.15s ease, background-color 0.15s ease;
+  }
+  .tombol-tekan:hover {
+    filter: brightness(1.08);
+  }
+  .tombol-tekan:active {
+    transform: scale(0.96);
+  }
+
+  /* Kerangka abu-abu berkilau selama data dimuat */
+  .kerangka {
+    background: linear-gradient(90deg, #e8ede9 0, #f5f8f6 45%, #e8ede9 90%);
+    background-size: 1000px 100%;
+    animation: kilau 1.3s linear infinite;
+  }
+}
+
+@keyframes muncul-naik {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes kilau {
+  from { background-position: -500px 0; }
+  to { background-position: 500px 0; }
+}
+
+/* Pengguna yang memilih "kurangi gerakan" di sistemnya */
+@media (prefers-reduced-motion: reduce) {
+  .muncul,
+  .kerangka {
+    animation: none;
+  }
+  .kartu-angkat,
+  .kartu-angkat .foto-kartu,
+  .kartu-ringkas,
+  .kartu-ringkas .ikon-latar,
+  .kartu-ringkas .ikon-sudut,
+  .tombol-tekan {
+    transition: none;
+  }
+  .kartu-angkat:hover,
+  .kartu-angkat:hover .foto-kartu,
+  .kartu-ringkas:hover,
+  .kartu-ringkas:hover .ikon-latar,
+  .kartu-ringkas:hover .ikon-sudut {
+    transform: none;
+  }
+  .kartu-ringkas::after {
+    display: none;
+  }
+}
+
+/* =======================
+   Form (Tambah & Edit)
+   ======================= */
+@layer components {
+  .bagian-form {
+    @apply bg-white border border-[#e2e7e4] rounded-[20px] p-5 sm:p-6;
+  }
+  .kepala-bagian {
+    @apply flex items-start gap-3 mb-5;
+  }
+  .ikon-bagian {
+    @apply w-9 h-9 shrink-0 rounded-xl bg-[#e5f3eb] text-[#1d6a43] flex items-center justify-center;
+  }
+  .judul-bagian {
+    @apply text-base font-semibold text-[#15201b];
+  }
+  .ket-bagian {
+    @apply text-[13px] text-[#5b6660] mt-0.5;
+  }
+  .ket-isian {
+    @apply text-xs text-[#5b6660] mt-1.5;
+  }
+  .pesan-galat {
+    @apply flex items-start gap-1.5 text-[13px] font-medium text-[#b42318] mt-1.5;
+  }
+
+  /* "Rp" di kiri dan "tahun" / "%" di kanan kotak isian */
+  .awalan-isian {
+    @apply absolute left-4 top-1/2 -translate-y-1/2 text-[#5b6660] font-medium pointer-events-none;
+  }
+  .akhiran-isian {
+    @apply absolute right-4 top-1/2 -translate-y-1/2 text-[#5b6660] text-sm pointer-events-none;
+  }
+
+  /* Pilihan berbentuk pil (Status, Nilai residu) */
+  .pil-pilihan {
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#d5ddd8] bg-white
+      text-sm font-semibold text-[#2f3a34] cursor-pointer select-none transition-colors;
+  }
+  .pil-pilihan:hover {
+    @apply bg-[#f4f6f5];
+  }
+  .pil-pilihan:has(:checked) {
+    @apply bg-[#123d2f] border-[#123d2f] text-white;
+  }
+  .pil-pilihan:has(:focus-visible) {
+    @apply ring-4 ring-[#2f9e62]/25;
+  }
+
+  /* Isian yang ditolak: garis merah */
+  .ada-galat .kotak-isian,
+  .ada-galat .pil-pilihan:not(:has(:checked)) {
+    @apply border-[#dc2626];
+  }
+  .ada-galat .kotak-isian:focus {
+    @apply border-[#dc2626] ring-[#dc2626]/15;
+  }
+
+  /* Jadwal: yang kurang hanya tanggalnya, pilihan "diulang tiap" tetap normal */
+  .galat-jadwal input[type="date"].kotak-isian {
+    @apply border-[#dc2626];
+  }
+  .galat-jadwal input[type="date"].kotak-isian:focus {
+    @apply ring-[#dc2626]/15;
+  }
+}

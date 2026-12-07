@@ -112,7 +112,7 @@ const warnaKotak = computed(() => {
   if (sudahAda.value) return "border-emerald-400";
 
   if (mirip.value.length)
-    return "border-amber-400 focus:border-amber-500 focus:ring-amber-500/15";
+    return "border-[#2f6fe0] focus:border-[#2f6fe0] focus:ring-[#2f6fe0]/15";
 
   return "";
 });
@@ -327,7 +327,7 @@ watch(
     >
       <div
         v-if="mirip.length"
-        class="flex items-start gap-1.5 text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5"
+        class="flex items-start gap-1.5 text-xs text-[#1d4fb5] bg-[#e8effd] border border-[#d3e0fb] rounded-lg px-2.5 py-1.5"
       >
         <TriangleAlert class="w-3.5 h-3.5 shrink-0 mt-px" />
 
@@ -339,7 +339,7 @@ watch(
           >
             <button
               type="button"
-              class="font-semibold underline underline-offset-2 hover:text-amber-900"
+              class="font-semibold underline underline-offset-2 hover:text-[#163d8c]"
               @mousedown.prevent="pakai(nilai)"
             >
               "{{ nilai }}"

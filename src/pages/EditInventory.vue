@@ -1,18 +1,26 @@
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import { useRoute, useRouter, RouterLink } from "vue-router";
 import { supabase } from "../lib/supabase";
-import { v4 as uuidv4 } from "uuid";
-import PilihanKategori from "../components/PilihanKategori.vue";
-import IsianJadwalMaintenance from "../components/IsianJadwalMaintenance.vue";
 import { ambilDaftarNilai, samakanEjaan } from "../lib/kategori";
+import { unggahFoto, periksaFoto } from "../lib/foto";
+import { beriTahu } from "../lib/pemberitahuan";
+import { periksaIsian, fokusKeGalat, galatTerbaru } from "../lib/periksa-form";
+import { rupiahLengkap } from "../lib/tampilan";
+import TataLetakAplikasi from "../components/TataLetakAplikasi.vue";
+import FormInventaris from "../components/FormInventaris.vue";
+import { ChevronRight, LoaderCircle } from "lucide-vue-next";
 
 const route = useRoute();
 const router = useRouter();
 
 const loading = ref(false);
+const memuat = ref(true);
 const selectedFile = ref(null);
 const previewFoto = ref("");
+
+// Nama & kode saat form dibuka (untuk judul halaman)
+const judulBarang = ref({ nama: "", kode: "" });
 
 // ID permanen database
 const inventoryId = ref(null);
@@ -88,17 +96,6 @@ const nilaiResidu = computed(() => {
 });
 
 // ======================
-// Format Rupiah
-// ======================
-const formatRupiah = (angka) => {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(Number(angka) || 0);
-};
-
-// ======================
 // Ambil Data
 // ======================
 const loadData = async () => {
@@ -110,12 +107,17 @@ const loadData = async () => {
 
   if (error) {
     console.error("Load data error:", error);
-    alert("Data tidak ditemukan.");
+    beriTahu({
+      jenis: "galat",
+      judul: "Data tidak ditemukan",
+      isi: `Barang dengan kode ${route.params.kode} tidak ada atau sudah dihapus.`,
+    });
     router.push("/");
     return;
   }
 
   inventoryId.value = data.id;
+  judulBarang.value = { nama: data.nama, kode: data.kode };
   kodeAwal.value = data.kode;
 
   // ======================
@@ -169,89 +171,81 @@ const loadData = async () => {
   };
 
   previewFoto.value = data.foto;
+  memuat.value = false;
 };
 
 // ======================
 // Pilih Foto
 // ======================
-const handleFileChange = (event) => {
-  const file = event.target.files[0];
+let alamatPratinjau = "";
 
-  if (!file) return;
+const lepasPratinjau = () => {
+  if (alamatPratinjau) URL.revokeObjectURL(alamatPratinjau);
+  alamatPratinjau = "";
+};
+
+const pilihFoto = (file) => {
+  lepasPratinjau();
 
   selectedFile.value = file;
-  previewFoto.value = URL.createObjectURL(file);
+  alamatPratinjau = URL.createObjectURL(file);
+  previewFoto.value = alamatPratinjau;
+};
+
+// Kembali ke foto lama
+const batalFoto = () => {
+  lepasPratinjau();
+
+  selectedFile.value = null;
+  previewFoto.value = form.value.foto || "";
+};
+
+onBeforeUnmount(lepasPratinjau);
+
+// ======================
+// Pemeriksaan Isian
+// ======================
+const galat = ref({});
+const kodeDitolak = ref({ kode: "", pesan: "" });
+
+const periksa = () =>
+  periksaIsian({
+    form: form.value,
+    file: selectedFile.value,
+    kodeDitolak: kodeDitolak.value,
+    periksaFoto,
+  });
+
+watch(
+  [form, selectedFile],
+  () => {
+    if (!Object.keys(galat.value).length && !kodeDitolak.value.kode) return;
+
+    galat.value = galatTerbaru(periksa(), galat.value, kodeDitolak.value);
+  },
+  { deep: true }
+);
+
+const tolakKode = (kode, nama) => {
+  kodeDitolak.value = {
+    kode,
+    pesan: nama
+      ? `Kode ini sudah dipakai "${nama}". Gunakan kode lain.`
+      : "Kode ini sudah dipakai barang lain. Gunakan kode lain.",
+  };
+
+  galat.value = { ...galat.value, kode: kodeDitolak.value.pesan };
+  fokusKeGalat(galat.value);
 };
 
 // ======================
 // Update Data
 // ======================
 const updateData = async () => {
-  // ======================
-  // Validasi dasar
-  // ======================
-  if (
-    !form.value.kode ||
-    !form.value.nama ||
-    !form.value.divisi
-  ) {
-    alert(
-      "Mohon lengkapi Kode Barang, Nama Barang, dan Divisi."
-    );
-    return;
-  }
+  galat.value = periksa();
 
-  // ======================
-  // Validasi Residu
-  // ======================
-  if (!form.value.persentaseResidu) {
-    alert("Silakan pilih persentase nilai residu.");
-    return;
-  }
-
-  if (form.value.persentaseResidu === "custom") {
-    const custom = Number(form.value.customResidu);
-
-    if (
-      form.value.customResidu === "" ||
-      custom < 0 ||
-      custom > 100
-    ) {
-      alert(
-        "Persentase residu custom harus antara 0% sampai 100%."
-      );
-      return;
-    }
-  }
-
-  // ======================
-  // Validasi Barang Terjual
-  // ======================
-  if (form.value.status === "Terjual") {
-    if (!form.value.tanggalPenjualan) {
-      alert("Tanggal penjualan wajib diisi.");
-      return;
-    }
-
-    if (
-      form.value.hargaJual === "" ||
-      Number(form.value.hargaJual) <= 0
-    ) {
-      alert("Harga jual wajib diisi dan harus lebih dari Rp 0.");
-      return;
-    }
-  }
-
-  // ======================
-  // Validasi Jadwal Maintenance
-  // ======================
-  if (
-    form.value.maintenanceInterval &&
-    !form.value.maintenanceBerikutnya
-  ) {
-    alert(
-      'Isi tanggal Maintenance Berikutnya, atau pilih "Tidak dijadwalkan".'
-    );
+  if (Object.keys(galat.value).length) {
+    fokusKeGalat(galat.value);
     return;
   }
 
@@ -261,11 +255,6 @@ const updateData = async () => {
   const kodeBersih = form.value.kode
     .trim()
     .toUpperCase();
-
-  if (!kodeBersih) {
-    alert("Kode barang tidak boleh kosong.");
-    return;
-  }
 
   loading.value = true;
 
@@ -289,7 +278,11 @@ const updateData = async () => {
         checkError
       );
 
-      alert("Gagal memeriksa kode barang.");
+      beriTahu({
+        jenis: "galat",
+        judul: "Gagal memeriksa kode barang",
+        isi: "Periksa koneksi internet, lalu coba lagi.",
+      });
       return;
     }
 
@@ -297,10 +290,7 @@ const updateData = async () => {
       kodeSudahAda &&
       kodeSudahAda.length > 0
     ) {
-      alert(
-        `Kode barang "${kodeBersih}" sudah digunakan oleh "${kodeSudahAda[0].nama}".\n\nSilakan gunakan kode lain.`
-      );
-
+      tolakKode(kodeBersih, kodeSudahAda[0].nama);
       return;
     }
 
@@ -326,38 +316,15 @@ const updateData = async () => {
     let fotoURL = form.value.foto;
 
     if (selectedFile.value) {
-      const file = selectedFile.value;
+      try {
+        fotoURL = await unggahFoto(selectedFile.value);
+      } catch (uploadError) {
+        console.error("Upload error:", uploadError);
 
-      const fileExt = file.name
-        .split(".")
-        .pop();
-
-      const fileName =
-        `${uuidv4()}.${fileExt}`;
-
-      const {
-        error: uploadError,
-      } = await supabase.storage
-        .from("inventory")
-        .upload(fileName, file, {
-          upsert: true,
-        });
-
-      if (uploadError) {
-        console.error(
-          "Upload error:",
-          uploadError
-        );
-
-        alert(uploadError.message);
+        galat.value = { ...galat.value, foto: `Gagal mengunggah: ${uploadError.message}` };
+        fokusKeGalat(galat.value);
         return;
       }
-
-      const { data } = supabase.storage
-        .from("inventory")
-        .getPublicUrl(fileName);
-
-      fotoURL = data.publicUrl;
     }
 
     // ======================
@@ -454,32 +421,46 @@ const updateData = async () => {
       );
 
       if (error.code === "23505") {
-        alert(
-          `Kode barang "${kodeBersih}" sudah digunakan. Silakan gunakan kode lain.`
-        );
-
+        tolakKode(kodeBersih, "");
         return;
       }
 
-      alert("Gagal mengubah data.");
+      beriTahu({
+        jenis: "galat",
+        judul: "Gagal menyimpan perubahan",
+        isi: error.message,
+      });
       return;
     }
 
     // ======================
-    // Alert berhasil
+    // Pesan berhasil
     // ======================
     if (form.value.status === "Terjual") {
-      alert(
-        `Inventaris berhasil diperbarui dan ditandai sebagai TERJUAL.\n\nHarga Jual: ${formatRupiah(form.value.hargaJual)}`
-      );
+      beriTahu({
+        jenis: "sukses",
+        judul: "Ditandai terjual",
+        isi: `${form.value.nama} · harga jual ${rupiahLengkap(form.value.hargaJual)}`,
+        aksi: { teks: "Lihat Barang Terjual", ke: "/sold-inventory" },
+        lama: 8000,
+      });
     } else if (kodeBerubah) {
-      alert(
-        `Inventaris berhasil diperbarui!\n\nKode barang berubah dari:\n${kodeAwal.value}\nmenjadi:\n${kodeBersih}\n\nSilakan cetak ulang QR Code inventaris.`
-      );
+      beriTahu({
+        jenis: "sukses",
+        judul: "Perubahan disimpan — cetak ulang QR",
+        isi: `Kode berubah dari ${kodeAwal.value} menjadi ${kodeBersih}. QR lama tidak bisa dipakai lagi.`,
+        aksi: {
+          teks: "Buka QR yang baru",
+          ke: { name: "qr-code", params: { kode: kodeBersih } },
+        },
+        lama: 15000,
+      });
     } else {
-      alert(
-        "Inventaris berhasil diperbarui!"
-      );
+      beriTahu({
+        jenis: "sukses",
+        judul: "Perubahan disimpan",
+        isi: `${form.value.nama} (${kodeBersih})`,
+      });
     }
 
     router.push("/");
@@ -489,9 +470,11 @@ const updateData = async () => {
       error
     );
 
-    alert(
-      "Terjadi kesalahan saat memperbarui data."
-    );
+    beriTahu({
+      jenis: "galat",
+      judul: "Terjadi kesalahan saat menyimpan",
+      isi: error.message,
+    });
   } finally {
     loading.value = false;
   }
@@ -506,399 +489,80 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-100 p-6">
+  <TataLetakAplikasi>
+    <div class="max-w-[1200px] mx-auto px-4 pt-6 sm:px-8 sm:pt-8 flex flex-col gap-6">
 
-    <!-- Header -->
-    <div
-      class="bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-3xl p-8 shadow-xl"
-    >
+      <!-- Judul -->
+      <div class="muncul">
+        <nav aria-label="Lokasi halaman" class="flex items-center gap-1.5 text-sm text-[#5b6660]">
+          <RouterLink to="/" class="hover:text-[#123d2f] hover:underline">Inventaris</RouterLink>
+          <ChevronRight class="w-3.5 h-3.5" aria-hidden="true" />
+          <span aria-current="page">Edit</span>
+        </nav>
 
-      <RouterLink
-        to="/"
-        class="inline-flex items-center gap-2 bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg mb-5 transition"
-      >
-        ← Kembali
-      </RouterLink>
+        <h1 class="text-3xl sm:text-[34px] font-bold tracking-tight mt-2">
+          Edit inventaris
+        </h1>
 
-      <h1 class="text-3xl font-bold">
-        Edit Inventaris
-      </h1>
-
-      <p class="text-amber-100 mt-2">
-        Ubah data inventaris
-      </p>
-
-    </div>
-
-    <!-- Form -->
-    <div
-      class="bg-white rounded-3xl shadow-lg p-6 mt-6"
-    >
-
-      <div class="grid md:grid-cols-2 gap-5">
-
-        <!-- Kode -->
-        <div>
-          <label class="label-isian">
-            Kode Barang
-          </label>
-
-          <input
-            v-model="form.kode"
-            type="text"
-            class="kotak-isian mt-2"
-          />
-
-          <p class="text-xs text-gray-500 mt-1">
-            Kode boleh dikoreksi, tetapi tidak boleh sama dengan kode inventaris lain.
-          </p>
-        </div>
-
-        <!-- Nama -->
-        <div>
-          <label class="label-isian">
-            Nama Barang
-          </label>
-
-          <input
-            v-model="form.nama"
-            class="kotak-isian mt-2"
-          />
-        </div>
-
-        <!-- Divisi -->
-        <div>
-          <label class="label-isian">
-            Divisi
-          </label>
-
-          <PilihanKategori
-            v-model="form.divisi"
-            :opsi="daftarDivisi"
-            label="divisi"
-          />
-        </div>
-
-        <!-- PIC -->
-        <div>
-          <label class="label-isian">
-            PIC
-          </label>
-
-          <input
-            v-model="form.pic"
-            class="kotak-isian mt-2"
-          />
-        </div>
-
-        <!-- Lokasi -->
-        <div>
-          <label class="label-isian">
-            Lokasi
-          </label>
-
-          <input
-            v-model="form.lokasi"
-            class="kotak-isian mt-2"
-          />
-        </div>
-
-        <!-- Tanggal Pengadaan -->
-        <div>
-          <label class="label-isian">
-            Tanggal Pengadaan
-          </label>
-
-          <input
-            v-model="form.tanggal"
-            type="date"
-            class="kotak-isian mt-2"
-          />
-        </div>
-
-        <!-- Qty -->
-        <div>
-          <label class="label-isian">
-            Qty
-          </label>
-
-          <input
-            v-model="form.qty"
-            type="number"
-            min="1"
-            class="kotak-isian mt-2"
-          />
-        </div>
-
-        <!-- Harga -->
-        <div>
-          <label class="label-isian">
-            Harga Perolehan
-          </label>
-
-          <input
-            v-model="form.harga"
-            type="number"
-            min="0"
-            class="kotak-isian mt-2"
-          />
-        </div>
-
-        <!-- Nilai Residu -->
-        <div>
-          <label class="label-isian">
-            Persentase Nilai Residu
-          </label>
-
-          <select
-            v-model="form.persentaseResidu"
-            class="kotak-isian mt-2"
-          >
-            <option
-              value=""
-              disabled
-            >
-              Pilih Persentase
-            </option>
-
-            <option :value="5">
-              5%
-            </option>
-
-            <option :value="10">
-              10%
-            </option>
-
-            <option :value="20">
-              20%
-            </option>
-
-            <option value="custom">
-              Custom
-            </option>
-          </select>
-
-          <!-- Custom -->
-          <div
-            v-if="
-              form.persentaseResidu ===
-              'custom'
-            "
-            class="mt-3"
-          >
-            <label
-              class="text-sm font-medium text-slate-600"
-            >
-              Custom Persentase (%)
-            </label>
-
-            <input
-              v-model="form.customResidu"
-              type="number"
-              min="0"
-              max="100"
-              placeholder="Contoh: 15"
-              class="kotak-isian mt-2"
-            />
-          </div>
-
-          <!-- Preview -->
-          <div
-            v-if="form.persentaseResidu"
-            class="mt-3 bg-emerald-50 border border-emerald-100 rounded-xl p-3"
-          >
-            <p
-              class="text-xs text-slate-500"
-            >
-              Estimasi Nilai Residu
-            </p>
-
-            <p
-              class="font-bold text-emerald-700 mt-1"
-            >
-              {{ formatRupiah(nilaiResidu) }}
-            </p>
-
-            <p
-              class="text-xs text-slate-500 mt-1"
-            >
-              {{ persentaseResiduAktif }}%
-              dari harga perolehan
-            </p>
-          </div>
-
-        </div>
-
-        <!-- Masa Manfaat -->
-        <div>
-          <label class="label-isian">
-            Masa Manfaat (Tahun)
-          </label>
-
-          <input
-            v-model="form.masaManfaat"
-            type="number"
-            min="1"
-            class="kotak-isian mt-2"
-          />
-
-          <p
-            class="text-xs text-gray-500 mt-1"
-          >
-            Kosongkan jika belum ingin dihitung penyusutannya.
-          </p>
-        </div>
-
-        <!-- Status -->
-        <div>
-          <label class="label-isian">
-            Status
-          </label>
-
-          <select
-            v-model="form.status"
-            class="kotak-isian mt-2"
-          >
-            <option>Aktif</option>
-            <option>Maintenance</option>
-            <option>Rusak</option>
-            <option>Hilang</option>
-
-            <!-- Status baru -->
-            <option>Terjual</option>
-          </select>
-        </div>
-
-        <!-- Tanggal Penjualan -->
-        <div
-          v-if="form.status === 'Terjual'"
-        >
-          <label class="label-isian">
-            Tanggal Penjualan
-          </label>
-
-          <input
-            v-model="form.tanggalPenjualan"
-            type="date"
-            class="kotak-isian mt-2"
-          />
-
-          <p
-            class="text-xs text-gray-500 mt-1"
-          >
-            Tanggal aset resmi terjual.
-          </p>
-        </div>
-
-        <!-- Harga Jual -->
-        <div
-          v-if="form.status === 'Terjual'"
-        >
-          <label class="label-isian">
-            Harga Jual
-          </label>
-
-          <input
-            v-model="form.hargaJual"
-            type="number"
-            min="0"
-            placeholder="Contoh: 150000000"
-            class="kotak-isian mt-2"
-          />
-
-          <div
-            v-if="form.hargaJual"
-            class="mt-2 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2"
-          >
-            <p
-              class="text-xs text-slate-500"
-            >
-              Harga Penjualan
-            </p>
-
-            <p
-              class="font-bold text-emerald-700 mt-0.5"
-            >
-              {{ formatRupiah(form.hargaJual) }}
-            </p>
-          </div>
-        </div>
-
-        <!-- Foto -->
-        <div>
-          <label class="label-isian">
-            Foto Barang
-          </label>
-
-          <input
-            type="file"
-            accept="image/*"
-            @change="handleFileChange"
-            class="kotak-isian mt-2"
-          />
-        </div>
-
+        <div v-if="memuat" class="kerangka h-4 w-64 max-w-full rounded-md mt-2"></div>
+        <p v-else class="text-sm text-[#5b6660] mt-1 flex flex-wrap items-center gap-x-2">
+          <span class="font-semibold text-[#15201b]">{{ judulBarang.nama }}</span>
+          <span class="font-angka tracking-normal">{{ judulBarang.kode }}</span>
+        </p>
       </div>
 
-      <!-- Preview Foto -->
+      <!-- Kerangka saat memuat -->
       <div
-        v-if="previewFoto"
-        class="mt-6"
+        v-if="memuat"
+        class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]"
+        aria-hidden="true"
       >
-        <label
-          class="font-semibold block mb-2"
-        >
-          Preview Foto
-        </label>
-
-        <img
-          :src="previewFoto"
-          alt="Preview"
-          class="w-64 h-64 object-cover rounded-xl border border-slate-200 shadow-lg"
-        />
+        <div class="flex flex-col gap-5">
+          <div v-for="n in 2" :key="n" class="bagian-form flex flex-col gap-4">
+            <div class="kerangka h-5 w-40 rounded-md"></div>
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div v-for="m in 4" :key="m" class="kerangka h-12 rounded-xl"></div>
+            </div>
+          </div>
+        </div>
+        <div class="bagian-form">
+          <div class="kerangka aspect-[4/3] rounded-2xl"></div>
+        </div>
       </div>
 
-      <!-- Kelengkapan -->
-      <div class="mt-6">
+      <FormInventaris
+        v-else
+        v-model:form="form"
+        mode="edit"
+        :daftar-divisi="daftarDivisi"
+        :galat="galat"
+        :nilai-residu="nilaiResidu"
+        :persentase-residu-aktif="persentaseResiduAktif"
+        :foto-pratinjau="previewFoto || ''"
+        :nama-foto-baru="selectedFile?.name || ''"
+        @pilih-foto="pilihFoto"
+        @batal-foto="batalFoto"
+      >
+        <template #tombol>
+          <RouterLink
+            to="/"
+            class="tombol-tekan px-5 py-3 rounded-xl border border-[#d5ddd8] bg-white font-semibold text-[#2f3a34]"
+          >
+            Batal
+          </RouterLink>
 
-        <label class="label-isian">
-          Kelengkapan Barang
-        </label>
-
-        <textarea
-          v-model="form.kelengkapan"
-          rows="5"
-          class="kotak-isian mt-2"
-        ></textarea>
-
-      </div>
-
-      <!-- Jadwal Maintenance -->
-      <div class="mt-6">
-        <IsianJadwalMaintenance
-          v-model:interval="form.maintenanceInterval"
-          v-model:berikutnya="form.maintenanceBerikutnya"
-        />
-      </div>
-
-      <!-- Tombol -->
-      <div class="flex justify-end mt-8">
-
-        <button
-          @click="updateData"
-          :disabled="loading"
-          class="bg-amber-500 hover:bg-amber-600 disabled:bg-gray-400 text-white px-6 py-3 rounded-xl font-semibold transition"
-        >
-          {{
-            loading
-              ? "Menyimpan..."
-              : "Simpan Perubahan"
-          }}
-        </button>
-
-      </div>
+          <button
+            type="button"
+            :disabled="loading"
+            class="tombol-tekan inline-flex items-center gap-2 bg-[#123d2f] text-white px-6 py-3 rounded-xl font-semibold disabled:opacity-70 disabled:cursor-wait"
+            @click="updateData"
+          >
+            <LoaderCircle v-if="loading" class="w-4 h-4 animate-spin" aria-hidden="true" />
+            {{ loading ? "Menyimpan…" : "Simpan perubahan" }}
+          </button>
+        </template>
+      </FormInventaris>
 
     </div>
-
-  </div>
+  </TataLetakAplikasi>
 </template>
