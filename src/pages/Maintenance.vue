@@ -6,6 +6,7 @@ import { supabase } from "../lib/supabase";
 import { bolehKelola } from "../lib/role";
 import { gabungkanNilai, rapikanTeks } from "../lib/kategori";
 import {
+  BATAS_SEGERA,
   hariIniWIB,
   statusMaintenance,
   teksInterval,
@@ -222,7 +223,7 @@ onBeforeUnmount(() => {
         class="bg-white rounded-3xl shadow-md border border-slate-200 border-t-[5px] border-t-amber-500 p-6"
       >
         <p class="text-sm text-slate-500 font-medium">
-          Jatuh Tempo 30 Hari ke Depan
+          Jatuh Tempo {{ BATAS_SEGERA }} Hari ke Depan
         </p>
 
         <h2
@@ -363,7 +364,7 @@ onBeforeUnmount(() => {
       <p class="text-slate-500 mt-2">
         {{
           hanyaPerlu
-            ? "Tidak ada maintenance yang telat atau jatuh tempo dalam 30 hari ke depan."
+            ? `Tidak ada maintenance yang telat atau jatuh tempo dalam ${BATAS_SEGERA} hari ke depan.`
             : "Coba kata kunci atau divisi lain."
         }}
       </p>

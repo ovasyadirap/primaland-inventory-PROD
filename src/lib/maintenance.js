@@ -18,8 +18,9 @@ const BULAN_SINGKAT = [
   "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
 ];
 
-// Batas "segera": jatuh tempo dalam 30 hari ke depan
-export const BATAS_SEGERA = 30;
+// Batas "segera": jatuh tempo dalam 7 hari ke depan
+// (sama dengan jangkauan notifikasi pengingat harian)
+export const BATAS_SEGERA = 7;
 
 // Pilihan interval di form Tambah / Edit
 export const PILIHAN_INTERVAL = [1, 3, 6, 12];
@@ -104,6 +105,7 @@ export const formatTanggalSingkat = (tanggal) => {
 //   { jenis: "telat",  sisa: -33, teks: "Telat 33 hari" }
 //   { jenis: "segera", sisa: 0,   teks: "Hari ini" }
 //   { jenis: "segera", sisa: 7,   teks: "7 hari lagi" }
+//   { jenis: "aman",   sisa: 20,  teks: "20 hari lagi" }
 //   { jenis: "aman",   sisa: 98,  teks: "3 bulan lagi" }
 export const statusMaintenance = (berikutnya, hariIni = hariIniWIB()) => {
   if (!berikutnya) return null;
@@ -120,6 +122,11 @@ export const statusMaintenance = (berikutnya, hariIni = hariIniWIB()) => {
 
   if (sisa <= BATAS_SEGERA) {
     return { jenis: "segera", sisa, teks: `${sisa} hari lagi` };
+  }
+
+  // Kurang dari sebulan: tetap dalam hari, supaya tidak tertulis "0 bulan"
+  if (sisa < 30) {
+    return { jenis: "aman", sisa, teks: `${sisa} hari lagi` };
   }
 
   const bulan = Math.round(sisa / 30);
